@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Swipe V34 - 90 FPS</title>
+    
+    <meta name="theme-color" content="#1a1a2e">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Teko:wght@500&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            margin: 0; overflow: hidden; background: #000;
+            font-family: 'Poppins', sans-serif;
+            touch-action: none; user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        canvas { display: block; width: 100%; height: 100%; }
+
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 15, 30, 0.9); z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: white; text-align: center;
+            backdrop-filter: blur(20px);
+            overflow-y: auto; padding: 20px 0; box-sizing: border-box;
+        }
+        
+        .menu-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 25px; padding: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 90%; max-width: 450px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        h1 { 
+            font-size: 48px; margin: 0 0 10px 0; font-weight: 700;
+            background: linear-gradient(to right, #00c6ff, #0072ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+
+        #xp-display {
+            font-size: 22px; color: #00c6ff; margin-bottom: 20px; font-weight: 600;
+            background: rgba(0, 198, 255, 0.1); padding: 8px 20px; border-radius: 20px;
+            border: 1px solid rgba(0, 198, 255, 0.3);
+        }
+
+        #playlist-container {
+            width: 100%; display: flex; flex-direction: column; gap: 12px; margin-bottom: 25px;
+            max-height: 300px; overflow-y: auto;
+        }
+
+        .slot-btn {
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 12px 20px; border-radius: 15px;
+            color: #eee; font-size: 16px; font-weight: 600;
+            display: flex; justify-content: space-between; align-items: center;
+            cursor: pointer; transition: all 0.3s ease;
+        }
+        .slot-btn.active {
+            background: linear-gradient(45deg, rgba(0, 198, 255, 0.2), rgba(0, 114, 255, 0.2));
+            border-color: #00c6ff; box-shadow: 0 0 20px rgba(0, 198, 255, 0.3); color: #fff;
+        }
+        .slot-btn.locked { color: #666; cursor: not-allowed; background: rgba(0,0,0,0.3); }
+
+        #start-btn, #restart-btn {
+            background: linear-gradient(45deg, #00c6ff, #0072ff);
+            color: #fff; border: none;
+            padding: 15px 60px; border-radius: 50px; font-size: 24px; font-weight: 700;
+            cursor: pointer; margin-top: 20px; 
+            box-shadow: 0 10px 25px rgba(0, 114, 255, 0.4);
+            display: none; font-family: 'Poppins', sans-serif;
+        }
+
+        #game-over-screen { display: none; }
+        #final-score { font-family: 'Teko', sans-serif; font-size: 80px; color: white; margin-bottom: 10px; }
+        .btn-small {
+            background: transparent; border: 2px solid rgba(255,255,255,0.5); color: #fff;
+            padding: 12px 30px; border-radius: 30px; font-size: 16px; font-weight: 600;
+            cursor: pointer; margin-top: 15px; font-family: 'Poppins', sans-serif;
+        }
+
+        input[type=file] { display: none; }
+        #status { height: 25px; color: #00c6ff; font-size: 16px; font-weight: 600; margin-top: 10px; }
+
+    </style>
+</head>
+<body>
+
+<div id="menu" class="screen">
+    <div class="menu-card">
+        <h1>NEON SWIPE</h1>
+        <div id="xp-display">Toplam XP: 0</div>
+        <div style="color:#ccc; font-size: 13px; margin-bottom: 20px;">Her 20.000 XP'de Yeni Slot!</div>
+        <div id="playlist-container">Yükleniyor...</div>
+        <div id="status"></div>
+        <button id="start-btn" onclick="startGame()">OYNA</button>
+    </div>
+</div>
+
+<input type="file" id="global-file-input" accept="audio/*">
+
+<div id="game-over-screen" class="screen">
+    <div class="menu-card" style="padding: 40px;">
+        <h1 style="font-size:40px; margin-bottom:20px;">OYUN BİTTİ</h1>
+        <div id="final-score">0</div>
+        <div id="xp-gained" style="color:#00c6ff; font-weight:bold; margin-bottom:20px;">+0 XP Kazanıldı</div>
+        <button id="restart-btn" style="display:block; margin-top:0;" onclick="restartGame()">TEKRAR</button>
+        <button class="btn-small" onclick="goToMenu()">Menüye Dön</button>
+    </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    // --- DB ve Müzik Yükleme ---
+    const DB_NAME = 'PianoProV26DB'; const DB_VERSION = 1; let db;
+    function initDB() { return new Promise((resolve)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=(e)=>{db=e.target.result;if(!db.objectStoreNames.contains('songs'))db.createObjectStore('songs',{keyPath:'slotId'});};r.onsuccess=(e)=>{db=e.target.result;loadPlaylistFromDB();resolve(db);};}); }
+    function saveSongToDB(slotId,name,blob){const tx=db.transaction(['songs'],'readwrite');tx.objectStore('songs').put({slotId,name,blob});}
+    function loadPlaylistFromDB(){const tx=db.transaction(['songs'],'readonly');const req=tx.objectStore('songs').getAll();req.onsuccess=()=>{req.result.forEach(s=>{playlist[s.slotId]={name:s.name,blob:s.blob,buffer:null};});renderPlaylist();};}
+
+    const POINTS_PER_SLOT = 20000;
+    let totalXP = parseInt(localStorage.getItem('pianoTotalXP')) || 0;
+    function updateXPDisplay() { document.getElementById('xp-display').innerText = "Toplam XP: " + totalXP.toLocaleString(); }
+    
+    let playlist = []; const MAX_SLOTS = 10; let selectedSlotIndex = -1;
+    function getUnlockedSlots() { return 1 + Math.floor(totalXP / POINTS_PER_SLOT); }
+    
+    function renderPlaylist() {
+        const c = document.getElementById('playlist-container'); c.innerHTML = "";
+        let u = getUnlockedSlots();
+        for(let i=0; i<MAX_SLOTS; i++) {
+            let d = document.createElement('div');
+            if (i < u) {
+                d.className = "slot-btn";
+                if(i===selectedSlotIndex) d.classList.add('active');
+                if(playlist[i]) {
+                    let n = playlist[i].name.length>18?playlist[i].name.substring(0,18)+"...":playlist[i].name;
+                    d.innerHTML = `<span>🎵 ${n}</span>`; d.onclick=()=>selectSong(i);
+                } else {
+                    d.innerHTML = `<span>Boş Slot ${i+1}</span> <span style="font-size:14px;color:#00c6ff;">YÜKLE +</span>`; d.onclick=()=>triggerUpload(i);
+                }
+            } else {
+                d.className="slot-btn locked"; d.innerHTML=`<span>🔒 Kilitli</span> <span style="font-size:12px;">${(i*POINTS_PER_SLOT)/1000}k XP</span>`;
+            }
+            c.appendChild(d);
+        }
+    }
+
+    const fileInput = document.getElementById('global-file-input'); let pendingUploadIndex = -1;
+    function triggerUpload(index) { pendingUploadIndex = index; fileInput.click(); }
+    function selectSong(index) {
+        if (!playlist[index]) return; selectedSlotIndex = index;
+        const sd = playlist[index];
+        document.getElementById('status').innerText = "Hazırlanıyor..."; document.getElementById('start-btn').style.display = 'none';
+        if (sd.buffer) { audioBuffer=sd.buffer; songDuration=audioBuffer.duration; onSongReady(); }
+        else { const r=new FileReader(); r.onload=(ev)=>{ if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)(); audioCtx.decodeAudioData(ev.target.result,(b)=>{ sd.buffer=b; audioBuffer=b; songDuration=b.duration; onSongReady(); }); }; r.readAsArrayBuffer(sd.blob); }
+        renderPlaylist();
+    }
+    function onSongReady() { document.getElementById('status').innerText = "Hazır!"; document.getElementById('start-btn').style.display = 'block'; }
+    fileInput.addEventListener('change', (e) => { const f=e.target.files[0]; if(!f)return; saveSongToDB(pendingUploadIndex,f.name,f); playlist[pendingUploadIndex]={name:f.name,blob:f,buffer:null}; selectSong(pendingUploadIndex); fileInput.value=''; });
+
+    // --- OYUN MOTORU ---
+    const LANE_COUNT = 3; const POOL_SIZE = 50;
+    const BASE_SPEED = 0.9; const MAX_SPEED = 1.7;
+    const TYPE_NORMAL = 0; const TYPE_LEFT = 1; const TYPE_RIGHT = 2; const TYPE_DOWN = 3;
+
+    const canvas = document.getElementById('gameCanvas'); const ctx = canvas.getContext('2d', { alpha: false });
+    let cw, ch, laneW, dpr, hitZoneY; 
+    
+    function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2.0); // Performans için max 2.0
+        canvas.style.width = window.innerWidth + 'px'; canvas.style.height = window.innerHeight + 'px';
+        cw = window.innerWidth * dpr; ch = window.innerHeight * dpr;
+        canvas.width = cw; canvas.height = ch;
+        laneW = cw / LANE_COUNT; hitZoneY = ch - (200 * dpr); 
+    }
+    window.addEventListener('resize', resize); resize();
+
+    let isRunning = false; let score = 0; let feedback = { text: "", alpha: 0, color: "#fff" };
+    let currentSpeed = BASE_SPEED;
+    
+    let audioCtx, analyser, dataArray, source, audioBuffer, songDuration, startTime;
+    let lastSpawnTime = 0, lastEnergy = 0;
+    const tiles = []; for(let i=0; i<POOL_SIZE; i++) tiles.push({ active: false, x: 0, y: 0, w: 0, h: 0, lane: 0, type: 0 });
+    const laneTouch = [false, false, false]; const activeTouches = {};
+    const menuEl = document.getElementById('menu'); const gameOverScreen = document.getElementById('game-over-screen');
+
+    // --- FPS KİLİTLEME DEĞİŞKENLERİ ---
+    let fpsInterval, now, then, elapsed;
+
+    function startGame() { menuEl.style.display = 'none'; initGame(); }
+    function restartGame() { gameOverScreen.style.display = 'none'; initGame(); }
+    function goToMenu() { gameOverScreen.style.display = 'none'; menuEl.style.display = 'flex'; updateXPDisplay(); renderPlaylist(); }
+
+    function initGame() {
+        score = 0; currentSpeed = BASE_SPEED; lastSpawnTime = 0; lastEnergy = 0; feedback.alpha = 0;
+        tiles.forEach(t => t.active = false);
+        if(source) { try{ source.stop(); } catch(e){} }
+        analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+        dataArray = new Uint8Array(analyser.frequencyBinCount);
+        source = audioCtx.createBufferSource(); source.buffer = audioBuffer;
+        source.connect(analyser); analyser.connect(audioCtx.destination);
+        source.start(0); startTime = audioCtx.currentTime;
+        isRunning = true; 
+        
+        // 90 FPS KİLİDİ (1000ms / 90 kare = 11.11ms)
+        fpsInterval = 1000 / 90;
+        then = window.performance.now();
+        loop();
+    }
+
+    // --- OPTİMİZE EDİLMİŞ 90 FPS LOOP ---
+    function loop() {
+        if(!isRunning) return;
+        requestAnimationFrame(loop);
+
+        now = window.performance.now();
+        elapsed = now - then;
+
+        // 90 FPS için zaman dolduysa çiz
+        if (elapsed > fpsInterval) {
+            then = now - (elapsed % fpsInterval);
+            
+            // Fiziği sabit adımda işlet (11.11ms)
+            // Bu sayede 120Hz ekranda da oyun 90Hz hızında çalışır
+            update(11.11); 
+            draw();
+        }
+    }
+
+    function update(dt) {
+        let elapsed = audioCtx.currentTime - startTime;
+        if (elapsed >= songDuration) { triggerGameOver("win"); return; }
+
+        let progress = Math.min(elapsed / songDuration, 1);
+        currentSpeed = BASE_SPEED + (progress * (MAX_SPEED - BASE_SPEED));
+        
+        // Swipe ihtimali şarkı sonuna doğru artar
+        let swipeChance = 0.05 + (progress * 0.40);
+
+        analyser.getByteFrequencyData(dataArray);
+        let energy = 0; for(let i=0; i<40; i++) energy += dataArray[i];
+        let avgEnergy = energy / 40;
+
+        let now = Date.now();
+        let diff = avgEnergy - lastEnergy;
+        let minCooldown = 180; 
+
+        // SAFETY NET: 1.5 sn sessizlik olursa tuş üret
+        let forceSpawn = (now - lastSpawnTime > 1500);
+
+        if (forceSpawn || ((diff > 10 && avgEnergy > 40) && (now - lastSpawnTime > minCooldown))) {
+            spawnTile(swipeChance);
+            if (!forceSpawn && diff > 50 && avgEnergy > 180) { spawnTile(swipeChance, true); }
+            lastSpawnTime = now;
+        }
+        lastEnergy = avgEnergy;
+
+        // Fizik Hareketi
+        let move = currentSpeed * dt * dpr;
+
+        for(let i=0; i<POOL_SIZE; i++) {
+            let t = tiles[i];
+            if (!t.active) continue;
+            t.y += move;
+            if (t.y > ch + 100) { triggerGameOver("fail"); return; }
+        }
+        if(feedback.alpha > 0) feedback.alpha -= 0.05;
+    }
+
+    function spawnTile(chance, forceDifferent = false) {
+        let t = tiles.find(x => !x.active);
+        if (!t) return;
+
+        let lane = Math.floor(Math.random() * LANE_COUNT);
+        if (forceDifferent || tiles.find(x => x.active && x.lane === lane && x.y < 0)) {
+             lane = (lane + 1) % LANE_COUNT;
+        }
+
+        t.active = true; t.lane = lane;
+        t.w = laneW; t.h = 200 * dpr; 
+        t.x = lane * laneW; t.y = -t.h - (50 * dpr);
+
+        if (Math.random() < chance) {
+            let r = Math.random();
+            if (r < 0.33) t.type = TYPE_LEFT;
+            else if (r < 0.66) t.type = TYPE_RIGHT;
+            else t.type = TYPE_DOWN;
+        } else {
+            t.type = TYPE_NORMAL;
+        }
+    }
+
+    function triggerGameOver(reason) {
+        isRunning = false;
+        if(source) { try{ source.stop(); } catch(e){} }
+        totalXP += score;
+        localStorage.setItem('pianoTotalXP', totalXP);
+        document.getElementById('xp-gained').innerText = "+" + score + " XP Kazanıldı";
+        document.getElementById('final-score').innerText = score;
+        gameOverScreen.style.display = 'flex';
+    }
+
+    function draw() {
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cw, ch);
+
+        ctx.strokeStyle = "rgba(255,255,255,0.1)"; ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        for(let i=1; i<LANE_COUNT; i++) { ctx.moveTo(i * laneW, 0); ctx.lineTo(i * laneW, ch); }
+        ctx.stroke();
+
+        for(let i=0; i<LANE_COUNT; i++) {
+            if (laneTouch[i]) {
+                let grad = ctx.createLinearGradient(0, ch, 0, 0);
+                grad.addColorStop(0, "rgba(0, 198, 255, 0.2)");
+                grad.addColorStop(1, "transparent");
+                ctx.fillStyle = grad; ctx.fillRect(i * laneW, 0, laneW, ch);
+            }
+        }
+
+        ctx.fillStyle = "#00c6ff"; ctx.fillRect(0, hitZoneY, cw, 8 * dpr);
+
+        for(let i=0; i<POOL_SIZE; i++) {
+            let t = tiles[i];
+            if (!t.active) continue;
+
+            let p = 5 * dpr;
+            let tx = t.x + p; let ty = t.y; let tw = t.w - (p*2); let th = t.h;
+
+            let grad = ctx.createLinearGradient(tx, ty, tx, ty+th);
+            grad.addColorStop(0, "rgba(255,255,255,0.8)");
+            grad.addColorStop(1, "#fff");
+            
+            if (t.type !== TYPE_NORMAL) {
+                grad = ctx.createLinearGradient(tx, ty, tx, ty+th);
+                grad.addColorStop(0, "#00c6ff"); 
+                grad.addColorStop(1, "#0072ff");
+            }
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(tx, ty, tw, th, 10 * dpr);
+            ctx.fill();
+
+            if (t.type !== TYPE_NORMAL) {
+                ctx.strokeStyle = "#fff";
+                ctx.lineWidth = 6 * dpr;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+
+                let cx = tx + tw/2;
+                let cy = ty + th/2;
+                let s = 30 * dpr;
+
+                if (t.type === TYPE_LEFT) {
+                    ctx.moveTo(cx + s/2, cy - s); ctx.lineTo(cx - s/2, cy); ctx.lineTo(cx + s/2, cy + s);
+                } else if (t.type === TYPE_RIGHT) {
+                    ctx.moveTo(cx - s/2, cy - s); ctx.lineTo(cx + s/2, cy); ctx.lineTo(cx - s/2, cy + s);
+                } else if (t.type === TYPE_DOWN) {
+                    ctx.moveTo(cx - s, cy - s/2); ctx.lineTo(cx, cy + s/2); ctx.lineTo(cx + s, cy - s/2);
+                }
+                ctx.stroke();
+            }
+        }
+
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+        ctx.font = "bold " + (100 * dpr) + "px Teko";
+        ctx.fillText(score, cw / 2, 150 * dpr);
+
+        if (feedback.alpha > 0) {
+            ctx.globalAlpha = feedback.alpha; ctx.fillStyle = feedback.color;
+            ctx.font = "bold " + (60 * dpr) + "px Teko";
+            ctx.fillText(feedback.text, cw / 2, 300 * dpr);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    function checkTap(lane, id) {
+        checkHitLogic(lane, TYPE_NORMAL, id);
+    }
+
+    function checkSwipe(lane, dx, dy) {
+        let threshold = 30; 
+        let detectedType = -1;
+        if (dx < -threshold) detectedType = TYPE_LEFT;
+        else if (dx > threshold) detectedType = TYPE_RIGHT;
+        else if (dy > threshold) detectedType = TYPE_DOWN;
+
+        if (detectedType !== -1) {
+            checkHitLogic(lane, detectedType, 'swipe');
+        }
+    }
+
+    function checkHitLogic(lane, type, inputSource) {
+        let perfectPlusDist = 25 * dpr; 
+        let perfectDist = 60 * dpr;     
+        let greatDist = 120 * dpr;      
+
+        let candidates = tiles.filter(t => t.active && t.lane === lane && t.type === type);
+        candidates = candidates.filter(t => (t.y + t.h) > (hitZoneY - greatDist) && t.y < hitZoneY + greatDist);
+        
+        if (candidates.length === 0) return;
+
+        candidates.sort((a, b) => b.y - a.y);
+        let target = candidates[0];
+
+        let distance = Math.abs((target.y + target.h) - hitZoneY);
+
+        if (distance <= perfectPlusDist) {
+            registerHit(target, "PERFECT+", "#00E676", 100);
+        } else if (distance <= perfectDist) {
+            registerHit(target, "PERFECT", "#FFD700", 80);
+        } else if (distance <= greatDist) {
+            registerHit(target, "GREAT", "#FF8C00", 50);
+        }
+
+        if (inputSource !== 'swipe' && inputSource !== 'mouse') {
+             delete activeTouches[inputSource];
+        }
+    }
+
+    function registerHit(tile, text, color, points) {
+        score += points;
+        feedback = { text: text, color: color, alpha: 1 };
+        tile.active = false;
+    }
+
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            let t = e.changedTouches[i];
+            let canvasX = t.clientX * dpr;
+            let lane = Math.floor(canvasX / laneW);
+            
+            if (lane >= 0 && lane < LANE_COUNT) {
+                laneTouch[lane] = true;
+                activeTouches[t.identifier] = { startX: t.clientX, startY: t.clientY, lane: lane };
+                checkTap(lane, t.identifier);
+            }
+        }
+    }, {passive: false});
+
+    canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            let t = e.changedTouches[i];
+            let startData = activeTouches[t.identifier];
+            if (startData) {
+                let dx = t.clientX - startData.startX;
+                let dy = t.clientY - startData.startY;
+                checkSwipe(startData.lane, dx, dy);
+            }
+        }
+    }, {passive: false});
+
+    canvas.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            let startData = activeTouches[e.changedTouches[i].identifier];
+            if(startData) {
+                laneTouch[startData.lane] = false;
+                delete activeTouches[e.changedTouches[i].identifier];
+            }
+        }
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+        let l = Math.floor((e.clientX*dpr)/laneW);
+        if(l>=0 && l<LANE_COUNT) { laneTouch[l]=true; checkTap(l, 'mouse'); }
+    });
+    canvas.addEventListener('mouseup', (e) => {
+        let l = Math.floor((e.clientX*dpr)/laneW);
+        if(l>=0 && l<LANE_COUNT) laneTouch[l]=false;
+    });
+
+    initDB();
+    if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js'); }
+</script>
+</body>
+</html>
